@@ -1,0 +1,40 @@
+{
+  "project": "Akwadak Merchant PWA MVP",
+  "stack": [
+    "Laravel 13",
+    "PHP 8.5",
+    "React 19",
+    "TypeScript",
+    "Inertia 3",
+    "Tailwind CSS 4",
+    "shadcn/ui",
+    "Filament 5",
+    "PostgreSQL",
+    "Redis",
+    "Horizon",
+    "Pest",
+    "Vitest",
+    "Playwright",
+    "Docker"
+  ],
+  "entrypoint": "00_MASTER_PROMPT.md",
+  "required_specs": [
+    "00_MASTER_PROMPT.md",
+    "01_PRODUCT_SCOPE.md",
+    "02_SYSTEM_ARCHITECTURE.md",
+    "03_DATA_MODEL.md",
+    "04_BACKEND_IMPLEMENTATION.md",
+    "05_PWA_UI_UX.md",
+    "06_PROVIDER_ROUTING.md",
+    "07_DEMO_ENGINE.md",
+    "08_ADMIN_PANEL.md",
+    "09_TESTING_QA.md",
+    "10_SECURITY_RELIABILITY.md",
+    "11_PHASES_AND_TASKS.md",
+    "12_ACCEPTANCE_CRITERIA.md",
+    "13_SEED_DATA.md",
+    "14_ENV_AND_DEVOPS.md",
+    "PROGRESS.md",
+    "README_FIRST.md"
+  ]
+}

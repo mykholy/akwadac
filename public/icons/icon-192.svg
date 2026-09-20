@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
+  <defs>
+    <linearGradient id="akwadak-grad-sm" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="50%" stop-color="#06b6d4" />
+      <stop offset="100%" stop-color="#3b82f6" />
+    </linearGradient>
+  </defs>
+  <rect width="192" height="192" rx="48" fill="#0f172a" />
+  <rect x="8" y="8" width="176" height="176" rx="40" fill="none" stroke="url(#akwadak-grad-sm)" stroke-width="3" opacity="0.4" />
+  <g transform="translate(36, 36)">
+    <path d="M60 8 L108 36 L108 84 L60 112 L12 84 L12 36 Z" fill="none" stroke="url(#akwadak-grad-sm)" stroke-width="8" stroke-linejoin="round" />
+    <path d="M60 8 L60 60 L108 84" fill="none" stroke="url(#akwadak-grad-sm)" stroke-width="6" stroke-linecap="round" />
+    <path d="M60 60 L12 84" fill="none" stroke="url(#akwadak-grad-sm)" stroke-width="6" stroke-linecap="round" />
+    <circle cx="60" cy="60" r="9" fill="#10b981" />
+  </g>
+</svg>

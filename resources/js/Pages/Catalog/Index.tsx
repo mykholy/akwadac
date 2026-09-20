@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import type { PageProps } from '@inertiajs/core';
 import { Search, ShoppingBag, CreditCard, History, Zap, CheckCircle2, XCircle, ArrowLeft, Gamepad2, Gift, Smartphone, Tv, Tag } from 'lucide-react';
+import BottomNavigation from '@/Components/BottomNavigation';
 
 interface ProductItem {
     id: string;
@@ -253,31 +254,7 @@ export default function CatalogIndex({ products, categories, filters }: CatalogI
             </main>
 
             {/* Mobile Bottom Navigation Bar */}
-            <nav className="fixed bottom-0 inset-x-0 z-40 bg-slate-950/90 backdrop-blur-xl border-t border-slate-800 max-w-md mx-auto">
-                <div className="flex items-center justify-around py-2 px-3">
-                    <Link
-                        href="/"
-                        className="flex flex-col items-center gap-1 text-slate-500 hover:text-slate-300 py-1 px-3 rounded-xl transition"
-                    >
-                        <ShoppingBag className="w-5 h-5" />
-                        <span className="text-[10px] font-medium">الرئيسية</span>
-                    </Link>
-                    <Link
-                        href="/products"
-                        className="flex flex-col items-center gap-1 text-emerald-400 py-1 px-3 rounded-xl"
-                    >
-                        <CreditCard className="w-5 h-5" />
-                        <span className="text-[10px] font-bold">المنتجات</span>
-                    </Link>
-                    <Link
-                        href="/orders"
-                        className="flex flex-col items-center gap-1 text-slate-500 hover:text-slate-300 py-1 px-3 rounded-xl transition"
-                    >
-                        <History className="w-5 h-5" />
-                        <span className="text-[10px] font-medium">الطلبات</span>
-                    </Link>
-                </div>
-            </nav>
+            <BottomNavigation activeTab="products" />
         </div>
     );
 }

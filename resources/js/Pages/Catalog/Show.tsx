@@ -1,7 +1,20 @@
 import React, { useState } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import type { PageProps } from '@inertiajs/core';
-import { ArrowRight, ShoppingBag, ShieldCheck, CheckCircle2, XCircle, User, Zap, Sparkles } from 'lucide-react';
+import {
+    ArrowRight,
+    CheckCircle2,
+    XCircle,
+    User,
+    Zap,
+    Sparkles,
+    Wallet as WalletIcon,
+    AlertTriangle,
+    X,
+    Check,
+    Loader2
+} from 'lucide-react';
+import BottomNavigation from '@/Components/BottomNavigation';
 
 interface ProductDetail {
     id: string;
@@ -31,15 +44,59 @@ interface ProductDetail {
     metadata?: Record<string, any> | null;
 }
 
-interface CatalogShowProps extends PageProps {
-    product: ProductDetail;
+interface SharedAuthProps {
+    user: { id: string; name: string; phone: string } | null;
+    merchant: { id: string; name: string; is_demo: boolean } | null;
+    wallet: {
+        available_balance: string;
+        reserved_balance: string;
+        currency: string;
+    } | null;
 }
 
-export default function CatalogShow({ product }: CatalogShowProps) {
+interface CatalogShowProps extends PageProps {
+    product: ProductDetail;
+    auth: SharedAuthProps;
+}
+
+export default function CatalogShow({ product, auth }: CatalogShowProps) {
     const [playerId, setPlayerId] = useState('');
     const [error, setError] = useState('');
+    const [showConfirmModal, setShowConfirmModal] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const availableBalance = parseFloat(auth?.wallet?.available_balance ?? '0');
+    const merchantCost = parseFloat(product.merchant_cost);
+    const balanceAfterPurchase = availableBalance - merchantCost;
+    const hasSufficientBalance = balanceAfterPurchase >= 0;
 
     const playerIdLabel = product.metadata?.player_id_label || 'معرف اللاعب أو رقم الحساب';
+
+    const handleOpenCheckout = () => {
+        if (product.is_direct_topup && !playerId.trim()) {
+            setError('يرجى إدخال معرف اللاعب أولاً قبل المتابعة');
+            return;
+        }
+        setError('');
+        setShowConfirmModal(true);
+    };
+
+    const handleConfirmPurchase = () => {
+        if (isSubmitting) return;
+
+        setIsSubmitting(true);
+        const idempotencyKey = typeof crypto !== 'undefined' && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `idem_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+
+        router.post('/orders', {
+            product_id: product.id,
+            player_id: playerId,
+            idempotency_key: idempotencyKey,
+        }, {
+            onFinish: () => setIsSubmitting(false),
+        });
+    };
 
     return (
         <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col antialiased pb-28 selection:bg-emerald-500 selection:text-white">
@@ -184,18 +241,8 @@ export default function CatalogShow({ product }: CatalogShowProps) {
                     <button
                         type="button"
                         id="buy-button"
-                        onClick={() => {
-                            if (product.is_direct_topup && !playerId.trim()) {
-                                setError('يرجى إدخال معرف اللاعب أولاً قبل المتابعة');
-                                return;
-                            }
-                            // Trigger checkout (wired to Order API in Phase 5)
-                            router.post('/orders', {
-                                product_id: product.id,
-                                player_id: playerId,
-                            });
-                        }}
-                        className="w-full py-3.5 px-4 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-[0.98] text-slate-950 font-bold rounded-2xl transition duration-150 shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 text-sm"
+                        onClick={handleOpenCheckout}
+                        className="w-full py-3.5 px-4 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-[0.98] text-slate-950 font-bold rounded-2xl transition duration-150 shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 text-sm cursor-pointer"
                     >
                         <Zap className="w-4 h-4 fill-slate-950" />
                         <span>تأكيد الشراء الفوري ({product.merchant_cost} ج.م)</span>
@@ -210,6 +257,115 @@ export default function CatalogShow({ product }: CatalogShowProps) {
                     </button>
                 )}
             </div>
+
+            {/* Interactive Checkout Drawer / Modal */}
+            {showConfirmModal && (
+                <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+                    <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-2xl space-y-4 animate-in slide-in-from-bottom duration-300">
+                        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+                            <div className="flex items-center gap-2 text-sm font-bold text-white">
+                                <WalletIcon className="w-4 h-4 text-emerald-400" />
+                                <span>مراجعة وتأكيد الطلب</span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowConfirmModal(false)}
+                                disabled={isSubmitting}
+                                className="p-1.5 text-slate-400 hover:text-white rounded-lg transition"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        {/* Order breakdown */}
+                        <div className="space-y-2.5 text-xs">
+                            <div className="flex items-center justify-between pb-2 border-b border-slate-800/60">
+                                <span className="text-slate-400">المنتج المطلوب:</span>
+                                <span className="font-bold text-white text-right">{product.name_ar}</span>
+                            </div>
+
+                            {product.is_direct_topup && playerId && (
+                                <div className="flex items-center justify-between pb-2 border-b border-slate-800/60">
+                                    <span className="text-slate-400">معرف اللاعب:</span>
+                                    <span className="font-mono font-bold text-cyan-400">{playerId}</span>
+                                </div>
+                            )}
+
+                            <div className="flex items-center justify-between pb-2 border-b border-slate-800/60">
+                                <span className="text-slate-400">رصيدك المتاح حالياً:</span>
+                                <span className="font-mono font-bold text-slate-200">{availableBalance.toFixed(2)} ج.م</span>
+                            </div>
+
+                            <div className="flex items-center justify-between pb-2 border-b border-slate-800/60">
+                                <span className="text-slate-400">المبلغ المطلوب خصمه:</span>
+                                <span className="font-mono font-extrabold text-rose-400">-{merchantCost.toFixed(2)} ج.م</span>
+                            </div>
+
+                            <div className="flex items-center justify-between pt-1 font-bold">
+                                <span className="text-slate-300">الرصيد المتبقي بعد العملية:</span>
+                                <span className={`font-mono text-sm ${hasSufficientBalance ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                    {balanceAfterPurchase.toFixed(2)} ج.م
+                                </span>
+                            </div>
+                        </div>
+
+                        {/* Insufficient balance warning */}
+                        {!hasSufficientBalance && (
+                            <div className="p-3 rounded-2xl bg-rose-950/40 border border-rose-800/50 flex items-start gap-2 text-rose-300 text-xs">
+                                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                                <div>
+                                    <div className="font-bold">رصيد المحفظة غير كافٍ</div>
+                                    <p className="text-[11px] text-rose-300/80 mt-0.5">
+                                        يرجى شحن محفظتك لإتمام هذه العملية.
+                                    </p>
+                                    <Link
+                                        href="/wallet"
+                                        className="inline-block mt-2 font-bold underline text-emerald-400 hover:text-emerald-300"
+                                    >
+                                        انتقل إلى المحفظة لشحن الرصيد التجريبي &larr;
+                                    </Link>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Actions */}
+                        <div className="pt-2 flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setShowConfirmModal(false)}
+                                disabled={isSubmitting}
+                                className="flex-1 py-3 px-4 rounded-xl border border-slate-800 text-xs font-bold text-slate-300 hover:bg-slate-800 transition"
+                            >
+                                إلغاء
+                            </button>
+
+                            <button
+                                type="button"
+                                id="confirm-order-button"
+                                onClick={handleConfirmPurchase}
+                                disabled={!hasSufficientBalance || isSubmitting}
+                                className={`flex-2 py-3 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-lg ${
+                                    hasSufficientBalance && !isSubmitting
+                                        ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/20 cursor-pointer'
+                                        : 'bg-slate-800 text-slate-500 cursor-not-allowed shadow-none'
+                                }`}
+                            >
+                                {isSubmitting ? (
+                                    <>
+                                        <Loader2 className="w-4 h-4 animate-spin" />
+                                        <span>جارٍ إرسال الطلب...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Check className="w-4 h-4" />
+                                        <span>تأكيد الخصم والشراء</span>
+                                    </>
+                                )}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

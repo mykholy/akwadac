@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Orders\Jobs;
 
 use App\Domain\Orders\Models\Order;
+use App\Domain\Orders\Services\OrderProcessingService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -22,13 +23,13 @@ class ProcessOrderJob implements ShouldQueue
         public readonly string $orderId
     ) {}
 
-    public function handle(): void
+    public function handle(OrderProcessingService $processingService): void
     {
         $order = Order::find($this->orderId);
         if (! $order) {
             return;
         }
 
-        // Fulfillment engine hooks here in Phase 8
+        $processingService->process($order);
     }
 }

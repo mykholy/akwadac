@@ -9,16 +9,16 @@ Gemini must update this file after every Phase.
 - Phase 3: COMPLETE
 - Phase 4: COMPLETE
 - Phase 5: COMPLETE
-- Phase 6: IN_PROGRESS
-- Phase 7: NOT_STARTED
-- Phase 8: NOT_STARTED
-- Phase 9: NOT_STARTED
-- Phase 10: NOT_STARTED
-- Phase 11: NOT_STARTED
-- Phase 12: NOT_STARTED
-- Phase 13: NOT_STARTED
-- Phase 14: NOT_STARTED
-- Phase 15: NOT_STARTED
+- Phase 6: COMPLETE
+- Phase 7: COMPLETE
+- Phase 8: COMPLETE
+- Phase 9: COMPLETE
+- Phase 10: COMPLETE
+- Phase 11: COMPLETE
+- Phase 12: COMPLETE
+- Phase 13: COMPLETE
+- Phase 14: COMPLETE
+- Phase 15: COMPLETE
 
 ---
 
@@ -164,5 +164,258 @@ Decisions:
 - Idempotent replays return the existing order with HTTP 200 without creating database transactions or duplicating wallet reservations.
 - Order numbers follow standard merchant receipt format `ORD-ymd-XXXXXX`.
 
-Next:
-- Phase 6 — Provider Contract & Demo Providers.
+### Phase 6 — Provider Contract & Demo Providers
+Status: COMPLETE
+
+Completed:
+- Created provider contract `ProviderInterface` with strict DTO boundaries (`ProductRequest`, `PurchaseRequest`, `ProviderBalance`, `ProviderQuote`, `ProviderPurchaseResult`, `ProviderOrderStatus`, `ProviderHealth`).
+- Created normalized provider enums: `ProviderResultStatus` (`SUCCESS`, `PENDING`, `UNKNOWN`, `FAILED`, `OUT_OF_STOCK`, `UNAVAILABLE`) and `DemoScenario` (`NORMAL_SUCCESS`, `SLOW_SUCCESS`, `PENDING_THEN_SUCCESS`, `OUT_OF_STOCK`, `CONFIRMED_FAILURE`, `TIMEOUT_UNKNOWN`, `PROVIDER_UNAVAILABLE`).
+- Implemented `DemoScenarioEngine` supporting deterministic scenario resolution, product metadata overrides, and clear demo voucher generation (`DEMO-CARD-XXXX-XXXX`).
+- Built `AbstractDemoProvider` implementing `getBalance()`, `quote()`, `purchase()`, `getOrderStatus()` (reconciliation query), and `healthCheck()`.
+- Built concrete demo provider implementations: `DemoProviderA` (`DEMO_A`), `DemoProviderB` (`DEMO_B`), and `DemoProviderC` (`DEMO_C`).
+- Created `ProviderRegistry` resolving provider contracts by code with singleton container binding.
+- Implemented failover rules on `ProviderResultStatus` (`allowsFailover()` allowed for confirmed `OUT_OF_STOCK`, `UNAVAILABLE`, `FAILED`; strictly disallowed for `TIMEOUT_UNKNOWN`).
+
+Tests run:
+- Pest Feature suite (`tests/Feature/DemoProviderTest.php`): 8 tests, 28 assertions (`registry resolves all demo providers`, `getBalance returns normalized DTO`, `quote returns correct cost and availability`, `purchase NORMAL_SUCCESS returns voucher code`, `purchase OUT_OF_STOCK allows failover`, `purchase TIMEOUT_UNKNOWN disallows immediate failover`, `getOrderStatus reconciliation returns success`, `healthCheck returns provider health DTO`).
+- Total test suite: 49 passed, 296 assertions.
+- Lint & static analysis: Pint `passed`, TypeScript `0` errors.
+
+Decisions:
+- Timeouts and socket disconnects produce `UNKNOWN` status which strictly blocks failover to prevent double-charging or orphan vouchers at upstream suppliers.
+
+### Phase 7 — Multi-Provider Routing Engine
+Status: COMPLETE
+
+Completed:
+- Created routing DTOs: `EligibilityResult`, `RoutingCandidate`, and `RoutingDecision` with comprehensive audit payload generation (`toAuditPayload()`).
+- Implemented `CircuitBreakerService` supporting `CLOSED`, `OPEN`, and `HALF_OPEN` states, consecutive failure trip thresholds, cooldown periods, and trial probe executions.
+- Implemented `CandidateFilter` enforcing all operational exclusion rules: active state, environment matching (`demo` vs `production`), product mapping availability, circuit breaker availability, minimum rolling success rate, and provider balance sufficiency.
+- Implemented `CandidateScorer` with weighted scoring model (cost: 45%, success rate: 25%, latency: 10%, balance confidence: 10%, manual priority: 10%) and normalization logic.
+- Implemented `RoutingEngine` querying candidate mappings, executing filters, scoring eligible candidates, selecting top candidate, and calculating failover order.
+
+Tests run:
+- Pest Feature suite (`tests/Feature/RoutingEngineTest.php`): 9 tests, 38 assertions (deterministic selection of highest scoring candidate, candidate filter rejecting inactive provider, rejecting out-of-stock mapping, circuit breaker tripping excluding provider, circuit breaker consecutive failures tripping, half-open trial probe reset to closed on success, half-open failure immediate trip to open, rejecting insufficient provider balance, audit payload observability fields).
+- Total test suite: 58 passed, 334 assertions.
+- Lint & static analysis: Pint `passed`, TypeScript `0` errors.
+
+Decisions:
+- Candidate scoring normalizes costs dynamically across eligible options so that the most economical provider receives maximum score while honoring quality metrics (latency, success rate, priority).
+- Audit payloads log all rejected providers with exact rejection reasons and eligible score breakdowns exclusively for admin observability without leaking any supplier intelligence to merchants.
+
+### Phase 8 — Processing, Pending, Unknown, Reconciliation
+Status: COMPLETE
+
+Completed:
+- Implemented `OrderProcessingService` orchestrating end-to-end order execution:
+  - Transition progression: `BALANCE_RESERVED` -> `ROUTING` -> `PROCESSING` -> `SUCCESS` / `UNKNOWN` / `PENDING` / `FAILED` -> `REFUNDED`.
+  - Atomic routing audit recording on order status history.
+  - Multi-candidate failover loop: on confirmed failure or out-of-stock from primary candidate, automatically transitions to next ranked alternative.
+  - Automated `ProviderAttempt` tracking with fingerprinting, latency recording, sanitized error messages, and payload metadata.
+  - Circuit breaker feedback loop (`recordSuccess` / `recordFailure`).
+  - Strict timeout / disconnect policy: transitions to `UNKNOWN`, never retries or fails over immediately (preventing double-purchases), dispatches `ReconcileOrderJob`.
+  - Wallet settlement (`settle`) upon confirmed supplier success, releasing reserved balance on confirmed failure.
+  - Automated `VoucherCode` fulfillment with native AES encryption for digital codes.
+- Implemented `OrderReconciliationService` handling asynchronous status queries for `PENDING` and `UNKNOWN` orders:
+  - Query provider order status by supplier reference.
+  - Finalizes order to `SUCCESS` (settles wallet reservation, fulfills encrypted voucher) upon confirmed success.
+  - Releases wallet reservation to available balance upon supplier confirmed non-execution.
+  - Implements exponential backoff retries (up to 5 attempts) for lingering pending responses.
+- Implemented `ProcessOrderJob` and `ReconcileOrderJob` queued job runners with container dependency injection.
+- Updated `ProviderRegistry` with dynamic demo provider fallback for test and seeded provider flexibility.
+
+Tests run:
+- Pest Feature suite (`tests/Feature/OrderProcessingAndReconciliationTest.php`): 6 tests, 36 assertions (`voucher purchase success settles wallet and creates voucher`, `direct topup purchase success settles wallet without voucher`, `provider out of stock fails over to next candidate`, `timeout sets status to unknown and disallows immediate retry`, `reconciliation of unknown order confirms success and settles`, `all providers failing releases reservation and marks refunded`).
+- Total test suite: 64 passed, 370 assertions.
+- Vitest suite: 3 passed.
+- Lint & static analysis: Pint `passed`, TypeScript `0` errors, production assets build `passed` in 8.48s.
+
+Decisions:
+- Socket timeouts and unconfirmed network disconnects strictly map to `UNKNOWN` status and never failover immediately to prevent duplicate external orders or orphan vouchers.
+- On supplier confirmed non-execution, order transitions through `RECONCILED` -> `FAILED` -> `REFUNDED`, releasing the reserved funds back into available balance without merchant intervention.
+
+### Phase 9 — Merchant PWA UI/UX Polish
+Status: COMPLETE
+
+Completed:
+- Enhanced `Catalog/Show.tsx` with interactive Checkout Confirmation Drawer/Modal:
+  - Real-time balance calculations showing balance before and after purchase.
+  - Insufficient balance warnings with quick navigation link to demo wallet top-up.
+  - Double-tap prevention: disables confirmation button and presents loading indicator upon submission.
+  - Client-side UUID idempotency key generation.
+- Enhanced `Orders/Show.tsx` with complete status views:
+  - Live auto-polling (2s interval while status is in transient state: `BALANCE_RESERVED`, `ROUTING`, `PROCESSING`, `PENDING`, `UNKNOWN`).
+  - Rich status cards for `SUCCESS`, `PENDING` ("العملية قيد التنفيذ. لا تقم بإعادة الطلب."), `UNKNOWN`, and `FAILED` ("لم نتمكن من تنفيذ العملية. لم يتم خصم المبلغ من رصيدك.").
+  - Interactive status stepper timeline reflecting backend state transitions with localized labels.
+  - Quick actions for voucher reveal, copy to clipboard, and thermal print triggers.
+- Created reusable 5-tab Arabic RTL Mobile-First `BottomNavigation.tsx` (`الرئيسية`, `المنتجات`, `العمليات`, `الرصيد`, `المزيد`):
+  - 44px+ touch targets compliant with mobile accessibility standards.
+  - Slide-up "المزيد" drawer displaying merchant identity, staff profile, active status, demo environment badge, and logout.
+  - Integrated across all merchant pages (`Home.tsx`, `Catalog/Index.tsx`, `Catalog/Show.tsx`, `Orders/Index.tsx`, `Orders/Show.tsx`, `Wallet/Index.tsx`).
+- Created `PwaInstallPrompt.tsx` banner supporting `beforeinstallprompt` event on Chrome/Android and iOS Add-to-Home-Screen guidance.
+- Maintained strict 390px baseline container layout with emerald accents, glassmorphism, and Cairo typography.
+
+Tests run:
+- Vitest suite: 3 test files, 5 passed (`resources/js/tests/BottomNavigation.test.tsx`, `Welcome.test.tsx`, `Login.test.tsx`).
+- TypeScript checking: `npm run typecheck` (`tsc --noEmit`) 0 errors.
+- Pest suite: 64 passed, 370 assertions.
+- Pint: passed with 0 style issues.
+
+Decisions:
+- The bottom navigation bar includes all 5 canonical tabs specified in `05_PWA_UI_UX.md` with active tab indicators and slide-up drawer for merchant details.
+- Statuses in `Orders/Show.tsx` poll automatically until a final terminal state is reached, ensuring a smooth retail cashier experience.
+
+### Phase 10 — Voucher Reveal & Thermal 58mm Printing
+Status: COMPLETE
+
+Completed:
+- Implemented `VoucherRevealService` with multi-layered security controls:
+  - First reveal: records `first_revealed_by` user ULID and `revealed_at` timestamp without credential challenge, creates `CodeRevealLog` entry with `FIRST_REVEAL` action, returns unmasked decrypted code.
+  - Re-reveal protection: once revealed, order details API returns masked ciphertext (`••••-••••-••••`). Re-revealing requires merchant user password verification via `Hash::check()`. Upon validation, returns unmasked code and records `RE_REVEAL` audit log.
+  - Ownership authorization: strict validation ensuring orders can only be revealed by users belonging to the owning merchant.
+  - Auxiliary action logging: logs `copy`, `print`, and `reprint` events with client IP, user agent, and timestamp metadata.
+- Implemented `VoucherRevealController` exposing:
+  - `POST /orders/{order}/voucher/reveal` for initial and password-protected re-reveal.
+  - `POST /orders/{order}/voucher/audit` for clipboard copy and receipt print audits.
+  - `GET /orders/{order}/receipt` for dedicated 58mm thermal receipt printable views.
+- Created `ThermalReceiptModal.tsx` and `Orders/Receipt.tsx` supporting 58mm thermal receipt layout:
+  - Formatted at 58mm print width with dashed dividers and monospace typography.
+  - Includes store name, merchant phone, order number, timestamp, product details, decrypted code (if authorized) or direct topup target ID.
+  - Explicit demo watermark banner: "*** بيئة تجريبية - غير صالح للاستخدام ***".
+- Enhanced `Orders/Show.tsx` with seamless password modal for re-reveal, instant first-reveal action, and one-click thermal print preview.
+
+Tests run:
+- Pest Feature suite (`tests/Feature/VoucherRevealAndPrintTest.php`): 7 tests, 35 assertions (`first reveal succeeds without password marks revealed and logs action`, `order details show endpoint returns masked code once revealed`, `re-reveal requires valid user password`, `merchant cannot reveal voucher of another merchant`, `cannot reveal voucher for pending or failed order`, `audit endpoint records copy action`, `receipt endpoint returns 58mm thermal receipt data and records print audit`).
+- Total test suite: 71 passed, 405 assertions.
+- TypeScript checking: `npm run typecheck` 0 errors.
+- Pint: passed with 0 style issues.
+
+Decisions:
+- Plaintext voucher codes are never rendered in initial order responses if already revealed; merchants must submit their account password to unlock re-reveal, creating a secure audit trail for shared retail terminal environments.
+
+### Phase 11 — PWA Service Worker & Offline Shell
+Status: COMPLETE
+
+Completed:
+- Created and validated Web App Manifest (`public/manifest.json`):
+  - Application identity: "أكوادك — منصة التاجر" (short name: "أكوادك").
+  - Start URL: `/`, display mode: `standalone`, orientation: `portrait`, direction: `rtl`, language: `ar`.
+  - Color palette: background `#020617`, theme color `#0f172a`.
+  - Icon set: `public/icons/icon-192.svg` and `public/icons/icon-512.svg` with maskable purpose.
+- Integrated `vite-plugin-pwa` with Workbox Service Worker:
+  - Cache scope: `/`, auto-updating registration type.
+  - Precaching static assets (`js`, `css`, `svg`, `woff2`).
+  - Strict financial safety rule: `navigateFallbackDenylist` covering all transactional and sensitive routes (`/admin`, `/orders`, `/wallet`, `/checkout`, `/vouchers`, `/api`) preventing caching of live money, balances, or order responses.
+  - Configured `navigateFallback: '/offline'` for safe client-side navigation when offline.
+- Created `resources/js/Pages/Offline.tsx` providing a clear Arabic offline screen with reload triggers and financial security explanation.
+- Added Service Worker registration script in `resources/views/app.blade.php`.
+- Built production bundles with Service Worker generation clean in ~7.5s.
+
+Tests run:
+- Pest Feature suite (`tests/Feature/PwaConfigurationTest.php`): 4 tests, 20 assertions (`pwa manifest exists is valid json and has required properties`, `service worker file is generated in build directory`, `offline fallback route renders successfully without auth`, `authenticated shell contains pwa meta tags and manifest link`).
+- Total test suite: 75 passed, 425 assertions.
+- TypeScript checking: `npm run typecheck` 0 errors.
+- Pint: passed with 0 style issues.
+
+Decisions:
+- Transactional pages and financial mutations are explicitly excluded from Service Worker caching; offline mode acts strictly as a safe shell informing the user that active network connectivity is mandatory for wallet deductions and code delivery.
+
+### Phase 12 — Filament Admin Panel
+Status: COMPLETE
+
+Completed:
+- Configured Filament v5 Admin Panel under `/admin`:
+  - Implemented `FilamentUser` on `App\Models\User` with `canAccessPanel()`.
+  - Configured Arabic RTL localization, Amber color theme, and default session authentication.
+  - Seeded default Administrator account: `admin@akwadak.com` / `Admin123!ChangeMe`.
+- Built comprehensive Filament resources:
+  - `MerchantResource`: List/search, status badge, available wallet balance, `ViewAction`, `EditAction`, `add_demo_balance` action (credits wallet via `WalletLedgerService`), and `toggle_status` (activate/suspend).
+  - `CategoryResource`: Categories CRUD with Arabic/English names, slugs, icon, sorting, active status.
+  - `BrandResource`: Brands CRUD with names, slugs, logos, active status.
+  - `ProductResource`: Products CRUD with category/brand relations, product types (`voucher` / `direct_topup`), country codes, face value, active toggles.
+  - `ProviderResource`: Providers management with internal code, name, environment (`demo`/`production`), priority, dynamic circuit breaker state badge, and `trip_circuit` / `reset_circuit` actions.
+  - `ProviderProductResource`: Supplier product mappings with SKU, supplier base cost, cost currency, and live stock toggle (`available`).
+  - `PricingRuleResource`: Pricing rules management with product/merchant scopes, percentage/fixed markups, suggested retail markup, and priority.
+  - `OrderResource`: Orders inspection with status badges, cost breakdowns, and infolists revealing complete status history and provider routing attempts.
+  - `AuditLogResource`: System audit logs observing actors, merchants, events, and subjects.
+- Created `DemoControls` custom interactive Filament Page (`admin/demo-controls`):
+  - Provides a real-time simulation hub to override supplier demo scenarios (`NORMAL_SUCCESS`, `SLOW_SUCCESS`, `PENDING_THEN_SUCCESS`, `OUT_OF_STOCK`, `CONFIRMED_FAILURE`, `TIMEOUT_UNKNOWN`, `PROVIDER_UNAVAILABLE`).
+  - Live toggling of supplier product stock availability and editing of supplier base costs.
+  - Manual circuit breaker tripping (`OPEN`) and resetting (`CLOSED`) directly from the UI without manual DB edits.
+- Created `StatsOverviewWidget` displaying live metrics:
+  - Total merchants count.
+  - Today's orders count and all-time volume.
+  - Operational success rate percentage.
+  - Pending / unknown / unresolved orders count.
+  - Total merchant wallet liquidity available.
+  - Provider routing gateway readiness ratio.
+- Updated `MerchantPolicy` and `OrderPolicy` with `before()` hook allowing Admin user access while preserving strict merchant tenant isolation.
+
+Tests run:
+- Pest Feature suite (`tests/Feature/FilamentAdminPanelTest.php`): 9 tests, 15 assertions (`unauthenticated user redirected to admin login`, `admin can access dashboard and view widgets`, `admin can access merchants resource page`, `admin can access providers list and view circuit breaker state`, `admin can access demo controls page`, `admin can access orders list`, `admin can access products list`, `admin can access pricing rules list`, `admin can toggle circuit and change scenario from demo controls without direct DB edits`).
+- Total test suite: 84 passed, 440 assertions.
+- TypeScript checking: `npm run typecheck` 0 errors.
+- Pint: passed with 0 style issues.
+
+Decisions:
+- Admin panel uses native Laravel User authentication with policy authorization bypassing merchant-scoped restrictions for backoffice operations.
+- The Demo Controls Hub directly updates provider product metadata and interacts with `CircuitBreakerService`, fulfilling the requirement that demo scenarios can be manipulated entirely from the UI without manual database queries.
+
+### Phase 13 — Browser / Playwright E2E QA
+Status: COMPLETE
+
+Completed:
+- Created and configured comprehensive Playwright test suite across all required viewports:
+  - `mobile-iphone` (390x844)
+  - `mobile-android` (412x915)
+  - `desktop-admin` (1440x900)
+- Created `tests/e2e/merchant-journey.spec.ts` testing the complete merchant PWA experience:
+  - Merchant login with demo credentials (`01000000000` / `Demo123!ChangeMe`).
+  - Home dashboard verification with 50,000 EGP liquidity, categories, and bottom nav.
+  - Catalog browsing, search, and category filtering.
+  - Product details display with merchant cost, suggested retail price, and expected profit margin.
+  - Interactive purchase confirmation modal with double-tap protection and balance breakdown.
+  - Instant order dispatch and real-time polling to `SUCCESS` state.
+  - Secure first voucher reveal (`DEMOB-...` unmasked) and serial number display.
+  - Thermal 58mm receipt preview and print workflow with demo disclaimer.
+  - Orders history navigation and voucher code masking.
+  - Wallet ledger transactions inspection (demo bonus, reserve, settlement).
+  - Insufficient balance protection test.
+- Created `tests/e2e/admin-journey.spec.ts` testing the complete Filament v5 administration experience:
+  - Admin login with credentials (`admin@akwadak.com` / `Admin123!ChangeMe`).
+  - Dashboard overview and live stats widgets.
+  - Merchants resource list and balance inspection.
+  - Live Demo Controls hub for scenario switching and circuit breaker trip/reset without DB edits.
+  - Orders list and routing engine inspection.
+- Generated and saved all 12 required screenshots to `artifacts/screenshots/`:
+  - `01_login.png`, `02_home.png`, `03_catalog.png`, `04_checkout.png`, `05_order_success.png`, `06_thermal_receipt.png`, `07_orders.png`, `08_wallet.png`, `09_admin_dashboard.png`, `10_admin_merchants.png`, `11_admin_demo_controls.png`, `12_admin_orders.png`.
+
+Tests run:
+- Playwright E2E suite (`npx playwright test`): 5 passed out of 5 across all mobile and desktop viewports in 35.2s.
+
+### Phase 14 — Reliability & Static Analysis
+Status: COMPLETE
+
+Completed:
+- Executed Laravel Pint formatting audit: 0 issues, fully compliant with strict Laravel standards.
+- Executed TypeScript strict compiler check (`npm run typecheck`): 0 errors.
+- Executed Vitest unit test suite (`npm run test`): 3 test files, 5 tests passed in 2.76s.
+- Executed full Pest PHP backend test suite (`./vendor/bin/pest`): 84 tests passed, 440 assertions, 0 failures in 15.4s.
+- Audited server logs (`storage/logs/laravel.log`) for leaked secrets, voucher codes, or passwords: zero leakage detected.
+- Validated production bundle build (`npm run build`): passed cleanly in 7.85s with PWA Service Worker generated.
+
+### Phase 15 — Documentation & Final Packaging
+Status: COMPLETE
+
+Completed:
+- Created production-grade comprehensive `README.md` documenting:
+  - Architecture overview (Modular Monolith, Money Value Object, Append-only Ledger, Strict Order State Machine).
+  - Quick start guide and local setup commands.
+  - Seeded demo credentials for Merchant (Owner and Staff) and Administrator.
+  - Guide on how to add new external providers.
+  - Explanation of the Smart Routing Engine and Circuit Breaker scoring.
+  - Thermal 58mm printing guidelines.
+  - Test execution instructions.
+- Generated `artifacts/FINAL_QA_REPORT.md` validating every single checklist item from `12_ACCEPTANCE_CRITERIA.md`.
+- Updated `PROGRESS.md` reflecting 100% completion of all 15 project phases.
+

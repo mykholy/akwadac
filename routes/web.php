@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Auth\MerchantAuthController;
 use App\Http\Controllers\Merchant\CatalogController;
 use App\Http\Controllers\Merchant\OrderController;
+use App\Http\Controllers\Merchant\VoucherRevealController;
 use App\Http\Controllers\Merchant\WalletController;
 use App\Http\Middleware\EnsureMerchantActive;
 use Illuminate\Support\Facades\Route;
@@ -31,7 +32,15 @@ Route::middleware([EnsureMerchantActive::class])->group(function () {
     Route::get('/orders', [OrderController::class, 'index'])->name('merchant.orders.index');
     Route::post('/orders', [OrderController::class, 'store'])->name('merchant.orders.store');
     Route::get('/orders/{order}', [OrderController::class, 'show'])->name('merchant.orders.show');
+    Route::post('/orders/{order}/voucher/reveal', [VoucherRevealController::class, 'reveal'])->name('merchant.orders.voucher.reveal');
+    Route::post('/orders/{order}/voucher/audit', [VoucherRevealController::class, 'audit'])->name('merchant.orders.voucher.audit');
+    Route::get('/orders/{order}/receipt', [VoucherRevealController::class, 'receipt'])->name('merchant.orders.receipt');
 
     Route::post('/logout', [MerchantAuthController::class, 'destroy'])->name('merchant.logout');
     Route::get('/api/me', [MerchantAuthController::class, 'me'])->name('merchant.me');
 });
+
+// Offline static fallback
+Route::get('/offline', function () {
+    return Inertia::render('Offline');
+})->name('offline');

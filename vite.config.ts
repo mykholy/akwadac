@@ -15,9 +15,12 @@ export default defineConfig({
         tailwindcss(),
         VitePWA({
             registerType: 'autoUpdate',
+            scope: '/',
+            base: '/',
             manifest: false, // We supply our own custom manifest.json in public/manifest.json
             workbox: {
                 globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+                navigateFallback: '/offline',
                 navigateFallbackDenylist: [/^\/admin/, /^\/orders/, /^\/wallet/, /^\/checkout/, /^\/vouchers/, /^\/api/],
             },
         }),

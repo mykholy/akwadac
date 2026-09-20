@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import type { PageProps } from '@inertiajs/core';
 import { Search, History, ArrowRight, ShoppingBag, CreditCard, Wallet, Clock, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react';
+import BottomNavigation from '@/Components/BottomNavigation';
 
 interface OrderItem {
     id: string;
@@ -225,38 +226,7 @@ export default function OrdersIndex({ orders, filters, statuses }: OrdersIndexPr
             </main>
 
             {/* Bottom Nav */}
-            <nav className="fixed bottom-0 inset-x-0 z-40 bg-slate-950/90 backdrop-blur-xl border-t border-slate-800 max-w-md mx-auto">
-                <div className="flex items-center justify-around py-2 px-3">
-                    <Link
-                        href="/"
-                        className="flex flex-col items-center gap-1 text-slate-500 hover:text-slate-300 py-1 px-3 rounded-xl transition"
-                    >
-                        <ShoppingBag className="w-5 h-5" />
-                        <span className="text-[10px] font-medium">الرئيسية</span>
-                    </Link>
-                    <Link
-                        href="/products"
-                        className="flex flex-col items-center gap-1 text-slate-500 hover:text-slate-300 py-1 px-3 rounded-xl transition"
-                    >
-                        <CreditCard className="w-5 h-5" />
-                        <span className="text-[10px] font-medium">المنتجات</span>
-                    </Link>
-                    <Link
-                        href="/wallet"
-                        className="flex flex-col items-center gap-1 text-slate-500 hover:text-slate-300 py-1 px-3 rounded-xl transition"
-                    >
-                        <Wallet className="w-5 h-5" />
-                        <span className="text-[10px] font-medium">المحفظة</span>
-                    </Link>
-                    <Link
-                        href="/orders"
-                        className="flex flex-col items-center gap-1 text-emerald-400 py-1 px-3 rounded-xl"
-                    >
-                        <History className="w-5 h-5" />
-                        <span className="text-[10px] font-bold">الطلبات</span>
-                    </Link>
-                </div>
-            </nav>
+            <BottomNavigation activeTab="orders" />
         </div>
     );
 }

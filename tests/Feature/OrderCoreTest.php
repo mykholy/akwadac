@@ -8,17 +8,21 @@ use App\Domain\Merchants\Enums\MerchantStatus;
 use App\Domain\Merchants\Models\Merchant;
 use App\Domain\Merchants\Models\MerchantUser;
 use App\Domain\Orders\Enums\OrderStatus;
+use App\Domain\Orders\Jobs\ProcessOrderJob;
 use App\Domain\Orders\Models\Order;
 use App\Domain\Providers\Models\Provider;
 use App\Domain\Providers\Models\ProviderProduct;
 use App\Domain\Wallet\Models\Wallet;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
 
 test('merchant can create a voucher order which reserves exact funds from wallet', function () {
+    Queue::fake([ProcessOrderJob::class]);
+
     $merchant = Merchant::factory()->create(['status' => MerchantStatus::ACTIVE]);
     $user = MerchantUser::factory()->create(['merchant_id' => $merchant->id]);
     $wallet = Wallet::factory()->create([

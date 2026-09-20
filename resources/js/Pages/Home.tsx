@@ -3,6 +3,9 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import type { PageProps } from '@inertiajs/core';
 import { Sparkles, Wallet, LogOut, ShieldCheck, ShoppingBag, History, CreditCard, ChevronLeft } from 'lucide-react';
 
+import BottomNavigation from '@/Components/BottomNavigation';
+import PwaInstallPrompt from '@/Components/PwaInstallPrompt';
+
 interface AuthProps extends PageProps {
     auth: {
         user: {
@@ -86,6 +89,8 @@ export default function Home() {
 
             {/* Main Content Area (Mobile Container 390px baseline) */}
             <main className="max-w-md mx-auto w-full px-4 pt-4 flex-1">
+                <PwaInstallPrompt />
+
                 {flash.success && (
                     <div className="mb-4 p-3 rounded-2xl bg-emerald-950/50 border border-emerald-800/60 text-emerald-300 text-xs font-medium text-center">
                         {flash.success}
@@ -161,31 +166,7 @@ export default function Home() {
             </main>
 
             {/* Mobile Bottom Navigation Bar */}
-            <nav className="fixed bottom-0 inset-x-0 z-40 bg-slate-950/90 backdrop-blur-xl border-t border-slate-800 max-w-md mx-auto">
-                <div className="flex items-center justify-around py-2 px-3">
-                    <Link
-                        href="/"
-                        className="flex flex-col items-center gap-1 text-emerald-400 py-1 px-3 rounded-xl"
-                    >
-                        <ShoppingBag className="w-5 h-5" />
-                        <span className="text-[10px] font-bold">الرئيسية</span>
-                    </Link>
-                    <Link
-                        href="/products"
-                        className="flex flex-col items-center gap-1 text-slate-500 hover:text-slate-300 py-1 px-3 rounded-xl transition"
-                    >
-                        <CreditCard className="w-5 h-5" />
-                        <span className="text-[10px] font-medium">المنتجات</span>
-                    </Link>
-                    <Link
-                        href="/orders"
-                        className="flex flex-col items-center gap-1 text-slate-500 hover:text-slate-300 py-1 px-3 rounded-xl transition"
-                    >
-                        <History className="w-5 h-5" />
-                        <span className="text-[10px] font-medium">الطلبات</span>
-                    </Link>
-                </div>
-            </nav>
+            <BottomNavigation activeTab="home" />
         </div>
     );
 }

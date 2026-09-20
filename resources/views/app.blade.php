@@ -22,5 +22,15 @@
 </head>
 <body class="h-full font-sans bg-slate-950 text-slate-100 selection:bg-emerald-500 selection:text-slate-950 overflow-x-hidden">
     @inertia
+
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', function() {
+                navigator.serviceWorker.register('/build/sw.js', { scope: '/' }).catch(function(err) {
+                    console.log('SW registration note:', err);
+                });
+            });
+        }
+    </script>
 </body>
 </html>

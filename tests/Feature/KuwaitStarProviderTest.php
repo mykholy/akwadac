@@ -97,15 +97,7 @@ class KuwaitStarProviderTest extends TestCase
         $this->app->instance('env', 'production');
         Http::fake([
             '*/login' => Http::response($this->response(['token' => ['access_token' => 'test-token']])),
-            '*/me/balance' => Http::response($this->response(['wallet_currency_symbol' => '
-    {
-        $this->assertSame('100.000000', ProviderCostConverter::convert(Money::of('2', 'USD'))->amount);
-        config(['kuwait-star.usd_to_egp' => null]);
-        $this->expectException(\DomainException::class);
-        ProviderCostConverter::convert(Money::of('2', 'USD'));
-    }
-}
-, 'wallet_balance' => 10])),
+            '*/me/balance' => Http::response($this->response(['wallet_currency_symbol' => 'USD', 'wallet_balance' => 10])),
             '*/products?*' => Http::response($this->response([['id' => 3, 'unit_price' => 2]])),
         ]);
         $provider = app(KuwaitStarProvider::class);

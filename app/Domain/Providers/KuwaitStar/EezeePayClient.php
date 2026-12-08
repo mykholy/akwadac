@@ -24,14 +24,15 @@ final class EezeePayClient
         }
 
         $sandbox = strtolower($parts['host']) === 'sandbox.eezee-pay.com';
-        return (($mode === 'sandbox' && $sandbox && ! app()->environment('production'))
+        return (($mode === 'sandbox' && $sandbox)
             || ($mode === 'production' && ! $sandbox && config('kuwait-star.live_confirmed') === true))
             && filled(config('kuwait-star.username')) && filled(config('kuwait-star.password'));
     }
 
     public static function ordersEnabled(): bool
     {
-        return self::configured() && config('kuwait-star.orders_enabled') === true;
+        return self::configured() && config('kuwait-star.orders_enabled') === true
+            && (config('kuwait-star.mode') !== 'sandbox' || ! app()->environment('production'));
     }
 
     private function key(): string
@@ -42,7 +43,7 @@ final class EezeePayClient
     private function http(): \Illuminate\Http\Client\PendingRequest
     {
         if (! self::configured()) {
-            throw new RuntimeException('Kuwait Star configuration is not ready.');
+            throw new KuwaitStarInspectionException('Invalid provider configuration: check HTTPS base URL, mode and API credentials.');
         }
 
         return Http::baseUrl(rtrim((string) config('kuwait-star.base_url'), '/').'/api/v1')
@@ -66,7 +67,7 @@ final class EezeePayClient
             $token = data_get($data, 'data.token.access_token');
             if (! $response->successful() || ($data['success'] ?? false) !== true
                 || ! is_string($token) || $token === '') {
-                throw new RuntimeException('Kuwait Star authentication failed.');
+                throw new KuwaitStarInspectionException('Authentication failed (HTTP '.$response->status().', API '.(int) ($data['status'] ?? 0).'). Check credentials, activation and whitelisted egress IP.');
             }
 
             Cache::put($this->key(), $token, now()->addMinutes(50));
@@ -77,6 +78,13 @@ final class EezeePayClient
 
     public function read(string $method, string $path, array $payload = []): array
     {
+        if (! in_array($method.' '.$path, [
+            'POST /me', 'POST /categories', 'GET /show', 'GET /products',
+            'GET /products/show', 'POST /products/check', 'GET /me/balance', 'GET /order/show',
+        ], true)) {
+            throw new KuwaitStarInspectionException('Endpoint is not approved for read-only requests.');
+        }
+
         $token = $this->token();
         $response = $this->send($method, $path, $payload, $token);
         if (in_array($response->status(), [401, 403], true)
@@ -88,7 +96,7 @@ final class EezeePayClient
         if (! $response->successful() || ! is_array($body)
             || ($body['success'] ?? false) !== true || (int) ($body['status'] ?? 0) !== 200
             || ! is_array($body['data'] ?? null)) {
-            throw new RuntimeException('Kuwait Star read request failed.');
+            throw new KuwaitStarInspectionException('Read request failed (HTTP '.$response->status().', API '.(int) ($body['status'] ?? 0).').');
         }
 
         return $body['data'];

@@ -5,7 +5,7 @@ This is an initial voucher-only adapter. Do not enable live orders until all gat
 ## Setup
 - Store credentials in server environment, never GitHub source or provider config JSON. Rotate initial password and confirm API credential validity after portal rotation.
 - Use a separate staging database, Redis/cache, merchant account and wallet. Set APP_ENV=staging, KUWAIT_STAR_MODE=sandbox, sandbox base URL, API email/phone and password. Do not use portal username for API login.
-- Keep KUWAIT_STAR_ORDERS_ENABLED=false during read-only checks.
+- Keep KUWAIT_STAR_ORDERS_ENABLED=false during read-only checks. Read-only sandbox inspection is allowed from APP_ENV=production (for IP allowlist verification); sandbox purchases remain blocked on production regardless of the flag. Use isolated staging for purchases.
 - Run php artisan config:cache, then php artisan kuwait-star:inspect and php artisan kuwait-star:inspect --category=6 from the whitelisted egress IP. Sandbox products 3, 6, 7 (iTunes US 2/5/10 USD) are the supplier's suggested test stock, not production IDs.
 - Create provider KUWAIT_STAR in admin, environment production (the existing enum means non-demo orders; staging is isolated by deployment). Keep it inactive initially. Map voucher products using numeric supplier product ID as provider_sku, actual USD price, cost_currency USD. Verify brand, region, face value and current availability before activation.
 - Set PROVIDER_USD_TO_EGP to a treasury-approved effective conversion rate (includes FX/transfer buffer). No default. Refresh rate and catalog prices operationally; never use face value as cost. Test EGP merchant wallet pricing.

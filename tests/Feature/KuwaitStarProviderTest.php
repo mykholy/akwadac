@@ -92,6 +92,32 @@ class KuwaitStarProviderTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_production_environment_can_inspect_sandbox_but_cannot_purchase(): void
+    {
+        $this->app->instance('env', 'production');
+        Http::fake([
+            '*/login' => Http::response($this->response(['token' => ['access_token' => 'test-token']])),
+            '*/me/balance' => Http::response($this->response(['wallet_currency_symbol' => 'USD', 'wallet_balance' => 10])),
+            '*/products?*' => Http::response($this->response([['id' => 3, 'unit_price' => 2]])),
+        ]);
+        $provider = app(KuwaitStarProvider::class);
+        $this->assertSame('10.000000', $provider->getBalance()->available->amount);
+        $this->assertSame(3, app(\App\Domain\Providers\KuwaitStar\EezeePayClient::class)->products(6)[0]['id']);
+        $this->assertSame(Status::UNAVAILABLE, $provider->purchase($this->request())->status);
+        Http::assertSentCount(3);
+    }
+
+    public function test_read_method_cannot_submit_purchase(): void
+    {
+        Http::fake();
+        try {
+            app(\App\Domain\Providers\KuwaitStar\EezeePayClient::class)->read('POST', '/order/create');
+            $this->fail('Read-only API must reject purchase endpoint.');
+        } catch (\App\Domain\Providers\KuwaitStar\KuwaitStarInspectionException) {
+            Http::assertNothingSent();
+        }
+    }
+
     public function test_usd_cost_conversion_is_explicit(): void
     {
         $this->assertSame('100.000000', ProviderCostConverter::convert(Money::of('2', 'USD'))->amount);

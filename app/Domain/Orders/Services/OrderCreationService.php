@@ -119,7 +119,7 @@ class OrderCreationService
             ]);
 
             // Dispatch async fulfillment processing
-            ProcessOrderJob::dispatch($order->id);
+            ProcessOrderJob::dispatch($order->id)->afterCommit();
 
             return $order;
         });

@@ -41,7 +41,7 @@ class OrderReconciliationService
         $providerInstance = $this->providerRegistry->get($provider->code);
         $statusResult = $providerInstance->getOrderStatus($order->provider_reference);
 
-        if ($statusResult->isSuccess()) {
+        if ($statusResult->isSuccess() && ($order->product_type !== ProductType::VOUCHER || $statusResult->voucherCode || $order->voucherCode)) {
             // First transition to RECONCILED, then to SUCCESS
             $this->stateMachine->transition(
                 $order,

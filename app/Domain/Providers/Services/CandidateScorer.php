@@ -50,7 +50,7 @@ class CandidateScorer
         }
 
         // Calculate min and max cost for normalization
-        $costs = array_map(fn ($item) => (float) $item['providerProduct']->provider_cost, $items);
+        $costs = array_map(fn ($item) => (float) ProviderCostConverter::convert($item['providerProduct']->costMoney())->amount, $items);
         $minCost = min($costs);
         $maxCost = max($costs);
 
@@ -62,7 +62,8 @@ class CandidateScorer
             /** @var ProviderProduct $providerProduct */
             $providerProduct = $item['providerProduct'];
 
-            $cost = (float) $providerProduct->provider_cost;
+            $cost = (float) ProviderCostConverter::convert($providerProduct->costMoney())->amount;
+            $nativeCost = (float) $providerProduct->provider_cost;
             $health = $provider->latestHealthMetric;
 
             // 1. Cost Score (0 - 100)
@@ -89,9 +90,9 @@ class CandidateScorer
             // 4. Balance Confidence Score (0 - 100)
             $balanceSnapshot = $health?->balance_snapshot !== null ? (float) $health->balance_snapshot : null;
             if ($balanceSnapshot !== null) {
-                if ($balanceSnapshot >= $cost * 10) {
+                if ($balanceSnapshot >= $nativeCost * 10) {
                     $balanceScore = 100.0;
-                } elseif ($balanceSnapshot >= $cost) {
+                } elseif ($balanceSnapshot >= $nativeCost) {
                     $balanceScore = 80.0;
                 } else {
                     $balanceScore = 30.0;

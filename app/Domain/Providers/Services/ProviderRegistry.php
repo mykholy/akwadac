@@ -10,6 +10,8 @@ use App\Domain\Providers\Demo\DemoProviderA;
 use App\Domain\Providers\Demo\DemoProviderB;
 use App\Domain\Providers\Demo\DemoProviderC;
 use Illuminate\Contracts\Container\Container;
+use App\Domain\Providers\KuwaitStar\KuwaitStarProvider;
+use InvalidArgumentException;
 
 class ProviderRegistry
 {
@@ -20,6 +22,7 @@ class ProviderRegistry
         'DEMO_A' => DemoProviderA::class,
         'DEMO_B' => DemoProviderB::class,
         'DEMO_C' => DemoProviderC::class,
+        KuwaitStarProvider::CODE => KuwaitStarProvider::class,
     ];
 
     public function __construct(
@@ -43,7 +46,10 @@ class ProviderRegistry
             return $this->container->make($provider);
         }
 
-        // Dynamic demo provider fallback for testing and seeded providers
+        // Dynamic demo provider fallback only for known demo/seed codes.
+        if (! str_starts_with($code, 'DEMO_') && ! str_starts_with($code, 'PROV_')) {
+            throw new InvalidArgumentException('Unknown provider code.');
+        }
         return new class($this->container->make(DemoScenarioEngine::class), $code) extends AbstractDemoProvider
         {
             public function __construct(

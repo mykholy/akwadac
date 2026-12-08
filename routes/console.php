@@ -8,6 +8,11 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Artisan::command('kuwait-star:inspect {--category=}', function () {
+    if (! \App\Domain\Providers\KuwaitStar\EezeePayClient::configured()) {
+        $this->error('Kuwait Star configuration is invalid. Check mode, HTTPS base URL and nonempty API credentials.');
+        return 1;
+    }
+
     try {
         $client = app(\App\Domain\Providers\KuwaitStar\EezeePayClient::class);
         $provider = app(\App\Domain\Providers\KuwaitStar\KuwaitStarProvider::class);
@@ -26,6 +31,12 @@ Artisan::command('kuwait-star:inspect {--category=}', function () {
                 : [$row['id'] ?? '', $row['sku'] ?? '', $row['name_en'] ?? '', $row['unit_price'] ?? ''], $rows)
         );
         return 0;
+    } catch (\App\Domain\Providers\KuwaitStar\KuwaitStarInspectionException $exception) {
+        $this->error($exception->getMessage());
+        return 1;
+    } catch (\Illuminate\Http\Client\ConnectionException) {
+        $this->error('Kuwait Star connection failed. Check DNS, HTTPS connectivity and egress firewall.');
+        return 1;
     } catch (\Throwable) {
         $this->error('Kuwait Star inspection failed; verify configuration, credentials and whitelisted egress IP.');
         return 1;

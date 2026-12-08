@@ -45,6 +45,16 @@ jobs:
       - name: Generate Key
         run: php artisan key:generate
 
+      - name: Setup Node for backend feature tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build frontend assets for backend feature tests
+        run: |
+          npm ci
+          npm run build
+
       - name: Run Backend Tests (Pest)
         env:
           DB_CONNECTION: pgsql

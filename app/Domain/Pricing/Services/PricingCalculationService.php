@@ -11,6 +11,8 @@ use App\Domain\Pricing\Enums\MarkupType;
 use App\Domain\Pricing\Models\PricingRule;
 use App\Domain\Providers\Models\ProviderProduct;
 use App\Domain\Providers\Services\ProviderCostConverter;
+use App\Domain\Providers\Services\ProviderRegistry;
+use App\Domain\Providers\Demo\AbstractDemoProvider;
 use App\Domain\Providers\KuwaitStar\EezeePayClient;
 use App\Domain\Providers\KuwaitStar\KuwaitStarProvider;
 use App\Domain\Providers\Enums\ProviderEnvironment;
@@ -33,6 +35,11 @@ class PricingCalculationService
             ->get()
             ->filter(function (ProviderProduct $mapping) use ($merchant, $product, $currency) {
                 if ($merchant && $mapping->provider->environment !== ($merchant->is_demo ? ProviderEnvironment::DEMO : ProviderEnvironment::PRODUCTION)) {
+                    return false;
+                }
+                if ($mapping->provider->environment === ProviderEnvironment::PRODUCTION
+                    && (! app(ProviderRegistry::class)->has($mapping->provider->code)
+                        || app(ProviderRegistry::class)->get($mapping->provider->code) instanceof AbstractDemoProvider)) {
                     return false;
                 }
                 if ($mapping->provider->code === KuwaitStarProvider::CODE

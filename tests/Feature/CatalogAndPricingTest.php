@@ -203,3 +203,24 @@ test('product detail view never leaks provider cost or supplier identities to me
         ->and($content)->not->toContain('Top Secret Supplier LLC')
         ->and($content)->not->toContain('82.500000');
 });
+
+test('production merchants cannot buy from unregistered or demo-backed production suppliers', function () {
+    $merchant = Merchant::factory()->production()->create();
+    Wallet::factory()->create(['merchant_id' => $merchant->id]);
+    $product = Product::factory()->voucher()->create();
+    foreach (['PROV_FAKE_LIVE', 'UNREGISTERED_LIVE'] as $code) {
+        $provider = Provider::factory()->create([
+            'code' => $code,
+            'active' => true,
+            'environment' => \App\Domain\Providers\Enums\ProviderEnvironment::PRODUCTION,
+        ]);
+        ProviderProduct::factory()->create([
+            'provider_id' => $provider->id,
+            'product_id' => $product->id,
+            'available' => true,
+            'cost_currency' => 'EGP',
+        ]);
+    }
+
+    expect(app(PricingCalculationService::class)->calculate($product, $merchant)->isAvailable)->toBeFalse();
+});

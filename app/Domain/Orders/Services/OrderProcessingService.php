@@ -15,6 +15,7 @@ use App\Domain\Providers\Enums\ProviderAttemptStatus;
 use App\Domain\Providers\Enums\ProviderEnvironment;
 use App\Domain\Providers\Services\CircuitBreakerService;
 use App\Domain\Providers\Services\ProviderRegistry;
+use App\Domain\Providers\Services\ProviderCostConverter;
 use App\Domain\Providers\Services\RoutingEngine;
 use App\Domain\Wallet\Services\WalletLedgerService;
 use Illuminate\Support\Facades\Log;
@@ -58,7 +59,17 @@ class OrderProcessingService
         }
 
         // 3. If no candidate available, fail and refund
-        if (! $decision->hasCandidate()) {
+        $eligible = array_values(array_filter($decision->eligibleCandidates, function ($candidate) use ($order) {
+            if ($order->is_demo) {
+                return true;
+            }
+            try {
+                return ! ProviderCostConverter::convert($candidate->providerCost(), $order->currency)->isGreaterThan($order->costMoney());
+            } catch (\DomainException) {
+                return false;
+            }
+        }));
+        if ($eligible === []) {
             $this->stateMachine->transition(
                 $order,
                 OrderStatus::FAILED,
@@ -83,7 +94,7 @@ class OrderProcessingService
         }
 
         // 4. Iterate over candidates (primary + failovers)
-        $candidates = $decision->eligibleCandidates;
+        $candidates = $eligible;
         $attemptCount = $order->providerAttempts()->count();
 
         foreach ($candidates as $index => $candidate) {
@@ -151,7 +162,7 @@ class OrderProcessingService
                         'order_id' => $order->id,
                         'code_encrypted' => $result->voucherCode,
                         'serial_encrypted' => $result->voucherSerial,
-                        'expiry_at' => $result->expiryAt ?? now()->addYear(),
+                        'expiry_at' => $result->expiryAt,
                     ]);
                 }
 

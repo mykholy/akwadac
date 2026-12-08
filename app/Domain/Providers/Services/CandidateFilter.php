@@ -9,6 +9,9 @@ use App\Domain\Providers\DataTransferObjects\EligibilityResult;
 use App\Domain\Providers\Enums\CircuitState;
 use App\Domain\Providers\Enums\ProviderEnvironment;
 use App\Domain\Providers\Models\Provider;
+use App\Domain\Providers\KuwaitStar\EezeePayClient;
+use App\Domain\Providers\KuwaitStar\KuwaitStarProvider;
+use DomainException;
 use App\Domain\Providers\Models\ProviderProduct;
 use App\Domain\Wallet\ValueObjects\Money;
 
@@ -32,6 +35,19 @@ class CandidateFilter
             return EligibilityResult::rejected("بيئة تشغيل المورد ({$provider->environment->value}) غير متطابقة مع بيئة الطلب.");
         }
 
+        if ($expectedEnvironment === ProviderEnvironment::PRODUCTION
+            && (! app(ProviderRegistry::class)->has($provider->code)
+                || app(ProviderRegistry::class)->get($provider->code) instanceof \App\Domain\Providers\Demo\AbstractDemoProvider)) {
+            return EligibilityResult::rejected('No real adapter registered.');
+        }
+
+        if ($provider->code === KuwaitStarProvider::CODE
+            && (! EezeePayClient::ordersEnabled() || ! $product->isVoucher()
+                || $expectedEnvironment !== ProviderEnvironment::PRODUCTION
+                || $providerProduct?->cost_currency !== 'USD')) {
+            return EligibilityResult::rejected('Kuwait Star is disabled or product is unsupported.');
+        }
+
         if ($provider->config['maintenance'] ?? false) {
             return EligibilityResult::rejected('المورد في وضع الصيانة التقنية المجدولة.');
         }
@@ -46,6 +62,12 @@ class CandidateFilter
 
         if (! $providerProduct->available) {
             return EligibilityResult::rejected('المنتج غير متوفر في مخزون المورد حالياً.');
+        }
+
+        try {
+            ProviderCostConverter::convert($providerProduct->costMoney());
+        } catch (DomainException) {
+            return EligibilityResult::rejected('Provider currency conversion unavailable.');
         }
 
         $health = $provider->latestHealthMetric;

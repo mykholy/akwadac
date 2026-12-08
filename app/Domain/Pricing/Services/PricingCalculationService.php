@@ -10,6 +10,11 @@ use App\Domain\Pricing\DataTransferObjects\PricingResult;
 use App\Domain\Pricing\Enums\MarkupType;
 use App\Domain\Pricing\Models\PricingRule;
 use App\Domain\Providers\Models\ProviderProduct;
+use App\Domain\Providers\Services\ProviderCostConverter;
+use App\Domain\Providers\KuwaitStar\EezeePayClient;
+use App\Domain\Providers\KuwaitStar\KuwaitStarProvider;
+use App\Domain\Providers\Enums\ProviderEnvironment;
+use DomainException;
 use App\Domain\Wallet\ValueObjects\Money;
 
 class PricingCalculationService
@@ -19,12 +24,34 @@ class PricingCalculationService
      */
     public function calculate(Product $product, ?Merchant $merchant = null): PricingResult
     {
-        // Find the lowest active, available provider cost
+        $currency = $merchant?->wallet?->currency ?? 'EGP';
+        // Compare costs in the merchant wallet currency, not raw supplier amounts.
         $availableProviderProducts = $product->providerProducts()
             ->where('available', true)
             ->whereHas('provider', fn ($q) => $q->where('active', true))
-            ->orderBy('provider_cost', 'asc')
-            ->get();
+            ->with('provider')
+            ->get()
+            ->filter(function (ProviderProduct $mapping) use ($merchant, $product, $currency) {
+                if ($merchant && $mapping->provider->environment !== ($merchant->is_demo ? ProviderEnvironment::DEMO : ProviderEnvironment::PRODUCTION)) {
+                    return false;
+                }
+                if ($mapping->provider->code === KuwaitStarProvider::CODE
+                    && (! EezeePayClient::ordersEnabled() || ! $product->isVoucher()
+                        || $mapping->provider->environment !== ProviderEnvironment::PRODUCTION
+                        || $mapping->cost_currency !== 'USD')) {
+                    return false;
+                }
+                try {
+                    ProviderCostConverter::convert($mapping->costMoney(), $currency);
+                    ProviderCostConverter::convert($mapping->costMoney());
+                    return true;
+                } catch (DomainException) {
+                    return false;
+                }
+            })
+            ->sort(fn (ProviderProduct $a, ProviderProduct $b) => bccomp(
+                ProviderCostConverter::convert($a->costMoney(), $currency)->amount,
+                ProviderCostConverter::convert($b->costMoney(), $currency)->amount, 6));
 
         if ($availableProviderProducts->isEmpty()) {
             $fallbackCost = $product->face_value ? Money::of($product->face_value, $product->face_currency ?? 'EGP') : Money::zero();
@@ -54,7 +81,7 @@ class PricingCalculationService
         ProviderProduct $providerProduct,
         ?Merchant $merchant = null
     ): PricingResult {
-        $baseCost = $providerProduct->costMoney();
+        $baseCost = ProviderCostConverter::convert($providerProduct->costMoney(), $merchant?->wallet?->currency ?? 'EGP');
         $currency = $baseCost->currency;
 
         $rule = $this->findApplicableRule($product->id, $merchant?->id);
@@ -146,6 +173,11 @@ class PricingCalculationService
         // If face_value is provided and exceeds merchant cost, it's the natural retail price
         if ($product->face_value !== null) {
             $faceMoney = Money::of($product->face_value, $product->face_currency ?? $merchantCost->currency);
+            try {
+                $faceMoney = ProviderCostConverter::convert($faceMoney, $merchantCost->currency);
+            } catch (DomainException) {
+                $faceMoney = Money::zero($merchantCost->currency);
+            }
             if ($faceMoney->isGreaterThanOrEqualTo($merchantCost)) {
                 return $faceMoney;
             }
